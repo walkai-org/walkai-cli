@@ -228,10 +228,66 @@ def test_submit_does_not_require_pyproject(
     assert captured["json"]["image"] == "walkai/no-config:latest"
 
 
-def test_submit_can_forward_input_id(
+def test_submit_can_forward_priority(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, isolated_config: Path
 ) -> None:
     project_dir = _create_project(tmp_path)
+
+    configuration.save_config(
+        WalkAIConfig(
+            walkai_api=WalkAIAPIConfig(
+                url="https://api.walkai.ai",
+                pat="pat-token",
+            ),
+        )
+    )
+
+    captured: dict[str, object] = {}
+
+    class DummyResponse:
+        def __init__(self) -> None:
+            self.status_code = 201
+            self.text = ""
+
+        def json(self) -> dict[str, object]:
+            return {"job_id": "job-999", "pod": "priority"}
+
+    def fake_post(
+        url: str,
+        *,
+        json: dict[str, object],  # noqa: A002 - matches httpx signature
+        headers: dict[str, str],
+        timeout: float,
+    ) -> DummyResponse:
+        captured["json"] = json
+        return DummyResponse()
+
+    monkeypatch.setattr("walkai.main.httpx.post", fake_post)
+
+    result = runner.invoke(
+        app,
+        [
+            "submit",
+            str(project_dir),
+            "--image",
+            "walkai/demo:latest",
+            "--gpu",
+            "1g.10gb",
+            "--storage",
+            "4",
+            "--priority",
+            "HIGH",
+        ],
+    )
+
+    assert result.exit_code == 0, result.stdout
+    assert captured["json"]["priority"] == "high"
+
+
+def test_submit_can_forward_input_id(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, isolated_config: Path
+) -> None:
+    _create_project(tmp_path)
 
     configuration.save_config(
         WalkAIConfig(

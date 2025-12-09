@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Literal
 
 import httpx
 import typer
@@ -27,7 +28,6 @@ from walkai.inputs import (
     request_input_upload_urls,
     upload_files_to_presigned,
 )
-from walkai.project import ProjectConfigError, load_project_config
 from walkai.push import PushError, fetch_registry_credentials, push_image
 from walkai.secrets import (
     SecretsError,
@@ -47,6 +47,8 @@ secrets_app = typer.Typer(help="Manage WalkAI secrets.")
 app.add_typer(secrets_app, name="secrets")
 inputs_app = typer.Typer(help="Manage WalkAI input volumes.")
 app.add_typer(inputs_app, name="input")
+
+Priority = Literal["low", "medium", "high", "extra_high"]
 
 
 def _load_api_config() -> WalkAIAPIConfig:
@@ -555,6 +557,12 @@ def submit(
         min=1,
         help="ID of an input volume to mount for the job.",
     ),
+    priority: Priority | None = typer.Option(
+        None,
+        "--priority",
+        help="Job priority (low, medium, high, or extra_high).",
+        case_sensitive=False,
+    ),
 ) -> None:
     """Submit a job to the WalkAI API."""
 
@@ -591,6 +599,8 @@ def submit(
         "gpu": normalised_gpu,
         "storage": storage,
     }
+    if priority is not None:
+        payload["priority"] = priority
     if secrets:
         payload["secret_names"] = secrets
     if input_id is not None:
